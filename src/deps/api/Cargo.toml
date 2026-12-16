@@ -1,0 +1,29 @@
+# The dependencies of dashboard-kaptain-api, and nothing else.
+#
+# This image compiles them ahead of time. The api's own Cargo.toml and
+# Cargo.lock must say the same as this file and the lock beside it: its build
+# is locked and offline, so anything else fails there. To change what the api
+# depends on, change it here first, run src/bin/update-locks.bash, release
+# this image, and then copy both files to the api.
+
+[package]
+name = "dashboard-kaptain-api"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jiff = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "0.0.29"
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+tokio-postgres = { version = "0.7", features = ["with-jiff-0_2", "with-serde_json-1"] }
+
+[profile.release]
+strip = true

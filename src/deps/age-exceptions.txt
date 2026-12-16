@@ -1,0 +1,9 @@
+# Crates allowed although they were published less than two weeks ago.
+#
+# One to a line, as name@version, with the reason and the day it can be
+# taken out again. An entry that is no longer needed should go.
+
+# All earlier 0.2 releases were withdrawn on 2026-12-02, when this one came
+# out to fix a soundness bug, and everything async depends on it. Allowed by
+# Fred on 2026-12-12. Old enough by itself from 2026-12-16: remove then.
+pin-project-lite@0.2.19
