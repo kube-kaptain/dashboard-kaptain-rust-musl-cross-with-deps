@@ -1,0 +1,21 @@
+apiVersion: kaptain.org/1.39
+kind: docker-build-dockerfile
+metadata:
+  description: "The Rust builder image for the api and agent projects: image-rust-musl-cross with the superset of dependencies for the api and agent, precompiled to allow offline downstream builds."
+
+spec:
+  layers:
+    - layer-github-flow-strict:[1.4]
+  global:
+    release:
+      versioning:
+        maxParts: '2'
+  main:
+    docker:
+      platform: linux/amd64,linux/arm64
+      dockerfile:
+        subPathLinuxAmd64: src/docker
+        subPathLinuxArm64: src/docker
+    hooks:
+      preDockerPrepare: .github/bin/prepare-deps.bash
+      postDockerTests: .github/bin/test-docker-image.bash

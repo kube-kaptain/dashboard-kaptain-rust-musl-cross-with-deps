@@ -1,0 +1,14 @@
+# Installed in the image as cargo's own configuration.
+#
+# Every crate comes from /vendor, which holds the dependencies of the agent
+# and the api and nothing else, and cargo never goes to the network. A build
+# that asks for a crate this image does not hold fails, and says which.
+
+[source.crates-io]
+replace-with = "vendored"
+
+[source.vendored]
+directory = "/vendor"
+
+[net]
+offline = true
