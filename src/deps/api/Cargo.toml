@@ -18,6 +18,7 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 jiff = "0.2"
+jsonschema = { version = "0.64", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = "0.0.29"
 serde_json = "1"
