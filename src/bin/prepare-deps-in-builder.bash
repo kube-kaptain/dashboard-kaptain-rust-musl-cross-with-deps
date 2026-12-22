@@ -55,15 +55,42 @@ echo "Fetched $(find "${VENDOR_DIR}" -mindepth 1 -maxdepth 1 -type d | wc -l | t
 cp /cargo-config.toml "${CARGO_HOME}/config.toml"
 
 mkdir -p /tmp/binaries
+packages=()
 for manifest in "${manifests[@]}"; do
   set_dir="$(dirname "${manifest}")"
   package=$(awk -F '"' '/^name = / { print $2; exit }' "${manifest}")
+  packages+=("${package}")
   echo "=== Compiling the dependencies of ${package} ==="
   # Built at the path a real project is mounted at
   find "${WORK_DIR}" -mindepth 1 -delete
   cp -R "${set_dir}/." "${WORK_DIR}/"
   OUTPUT_DIR=/tmp/binaries build-musl-binaries "${package}"
+
+  # The stand-in's own output must not go into the image, only that of its
+  # dependencies. Cargo judges a package up to date by the times on its
+  # files, so a real project whose source is older than the image would be
+  # taken as already built, and the stand-in's empty program handed back in
+  # its place.
+  for target_dir in "${TARGET_DIR}"/*-linux-musl; do
+    [[ -d "${target_dir}" ]] || continue
+    cargo clean --manifest-path "${WORK_DIR}/Cargo.toml" --locked --release \
+      --target "$(basename "${target_dir}")" --package "${package}"
+  done
 done
+
+# Nothing named for a stand-in may be left, however cargo lays its output out
+left_behind=""
+for package in "${packages[@]}"; do
+  crate="${package//-/_}"
+  found=$(find "${TARGET_DIR}" \( -name "${package}" -o -name "${package}.*" -o -name "${package}-*" \
+    -o -name "${crate}" -o -name "${crate}.*" -o -name "${crate}-*" -o -name "lib${crate}*" \))
+  [[ -z "${found}" ]] || left_behind="${left_behind}${found}"$'\n'
+done
+if [[ -n "${left_behind}" ]]; then
+  echo "Output of the stand-in packages themselves is still in ${TARGET_DIR}:" >&2
+  echo "${left_behind}" >&2
+  exit 1
+fi
 
 echo "=== Archiving ==="
 tar -C "${VENDOR_DIR}" -cf /out/vendor.tar .

@@ -10,12 +10,21 @@
 # its folder mounted read-only at /work, and no network at all. Then:
 #
 #   - the build succeeds, so every crate it needs is in the image
-#   - cargo compiles the stand-in package and nothing else, which shows it
-#     took the dependencies' compiled output from the image and did not build
-#     them again
+#   - cargo compiles nothing but the package itself, which shows it took the
+#     dependencies' compiled output from the image and did not build them
+#     again
+#   - cargo does compile the package itself, from source dated long before
+#     the image was built
 #
 # The second is the point of the image. If it ever fails, the image still
 # works but saves no time, and nothing else would say so.
+#
+# The third is what keeps the image from being dangerous. Cargo judges a
+# package up to date by the times on its files. An image that held output
+# for the package itself would have cargo take any project whose source is
+# older than the image as already built, and hand back the stand-in's empty
+# program in place of the real one. A fresh checkout hides that, because its
+# files are dated when it was made, so the test dates them old on purpose.
 #
 # Nothing is run in the other platform's image: it would run under
 # emulation, where the compilers crash. Its files are listed instead, from a
@@ -105,18 +114,29 @@ for platform in "${platforms[@]}"; do
     work_dir="$(pwd)/${OUTPUT_SUB_PATH}/docker-test/${platform_suffix}/${package}"
     mkdir -p "${work_dir}/out"
 
+    # A copy of the source with every file dated long before the image, as a
+    # project is that has not been touched since the image was built
+    old_source="${work_dir}/source"
+    mkdir -p "${old_source}"
+    cp -R "${set_dir}/." "${old_source}/"
+    find "${old_source}" -exec touch -t 200001010000 {} +
+
     # As the agent and the api are built: source read-only, and no network
     if ! "${IMAGE_BUILD_COMMAND}" run --rm --network none \
-      -v "$(pwd)/${set_dir}:/work:ro" \
+      -v "${old_source}:/work:ro" \
       -v "${work_dir}/out:/out" \
       "${test_image}" build-musl-binaries "${package}" > "${work_dir}/build.log" 2>&1; then
       cat "${work_dir}/build.log" >&2
       fail "${package} did not build offline in ${test_image}"
     fi
 
-    # Every crate cargo says it compiled. Only the stand-in package should be
-    # there: once for each architecture, or not at all if nothing changed.
+    # Every crate cargo says it compiled. The package itself must be there,
+    # and nothing else.
     compiled=$(awk '$1 == "Compiling" { print $2 }' "${work_dir}/build.log" | LC_ALL=C sort -u)
+    if ! grep -q -x -- "${package}" <<< "${compiled}"; then
+      cat "${work_dir}/build.log" >&2
+      fail "${package}: cargo took it as already built, so ${test_image} holds output for the package itself and would hand back the stand-in"
+    fi
     others=$(grep -v -x -- "${package}" <<< "${compiled}" || true)
     if [[ -n "${others}" ]]; then
       echo "Compiled again, though the image should hold them:" >&2
@@ -128,7 +148,7 @@ for platform in "${platforms[@]}"; do
         fail "${package}: no binary for ${platform_dir}"
       fi
     done
-    echo "  ${package}: builds offline for both architectures, compiling nothing but itself"
+    echo "  ${package}: builds offline for both architectures from old-dated source, compiling itself and nothing else"
   done
 
   echo "Image tests passed for ${platform}"
